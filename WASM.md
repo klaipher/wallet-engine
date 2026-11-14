@@ -300,6 +300,12 @@ access. The engine asks the platform host for the protected
 mnemonic with reason `"encryptComment"`. Put `body` into the same immutable
 intent passed to `previewSend` and `send`.
 
+Setting `trustRecipientPublicKey` (`trust_recipient_public_key`) to `true` together with a
+supplied `recipientPublicKey` makes the engine use that key as is: no HTTP request and no check
+that it derives the recipient address. It is for a recipient that rotated its signing key, whose
+address no longer derives from the key it decrypts with; the caller authenticates the key. The
+default is `false`, which keeps the behaviour above.
+
 To learn whether a recipient can receive an encrypted comment without any
 protected-secret access, resolve its key first:
 

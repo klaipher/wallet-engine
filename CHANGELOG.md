@@ -4,6 +4,13 @@ This file records user-visible changes to Wallet Engine.
 
 ## [Unreleased]
 
+### Added
+
+- Added the opt-in `trust_recipient_public_key` field (default `false`) to `CreateEncryptedCommentRequest` and `EncryptedCommentRecipientRequest`. With `true` and a supplied `recipient_public_key`, the engine uses the key as is: no lookup and no check that it derives the recipient address, for recipients that rotated their signing key. The default keeps the verification below.
+- Added `WalletClient::prepare_nft_transfer`, which signs the external and internal delivery forms of a TEP-62 transfer without submitting either, and `PrepareNftTransferRequest`.
+- Added `WalletClient::preview_key_rotation`, which emulates a key rotation with public state and zero signatures, and `external_boc` and `internal_boc` on `PreparedKeyRotation`.
+- Added `TonConnectDerivedSession::encrypt_envelope` and `decrypt_envelope` for hosts that own RPC decoding.
+
 ### Changed
 
 - `create_encrypted_comment` and `resolve_encrypted_comment_recipient` now treat `recipient_public_key` as a hint for an undeployed recipient. They always read the recipient account state: an active wallet's `get_public_key` answer is used and a supplied key is ignored, while a nonexistent or uninitialized account uses the supplied key after verifying that it derives the recipient address. A key derived from the address is only the wallet's initial key, so for a wallet that had rotated its key, a supplied key encrypted comments to a replaced key. Supplying a key no longer skips HTTP, and `resolve_encrypted_comment_recipient` with a key now takes the single-flight slot.

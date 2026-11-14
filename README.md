@@ -1068,6 +1068,12 @@ single-flight slot even when a key is supplied.
 `EncryptedCommentUnavailable` means the recipient cannot receive an encrypted
 comment: its wallet is frozen, its contract returned no public key, or its
 wallet is not deployed and no supplied key derives its address.
+
+Setting `trustRecipientPublicKey` (`trust_recipient_public_key`) to `true` together with a
+supplied `recipientPublicKey` makes the engine use that key as is: no HTTP request and no check
+that it derives the recipient address. It is for a recipient that rotated its signing key, whose
+address no longer derives from the key it decrypts with; the caller authenticates the key. The
+default is `false`, which keeps the behaviour above.
 `EncryptedCommentLookupFailed` means the provider failed, limited, or cancelled
 the lookup, so nothing is known about the recipient and the call can be
 retried. `createEncryptedComment` returns the same two errors, before it

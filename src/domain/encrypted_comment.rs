@@ -25,6 +25,16 @@ pub struct CreateEncryptedCommentRequest {
     #[serde(default)]
     #[uniffi(default = None)]
     pub recipient_public_key: Option<Vec<u8>>,
+    /// Opt in to use `recipient_public_key` as is.
+    ///
+    /// With `true` and a supplied key, the engine makes no lookup and does not check
+    /// that the key derives `recipient`. The caller must supply the key the recipient
+    /// decrypts comments with, which for a wallet that rotated its signing key is not the
+    /// one its address derives from, and the host authenticates it. Default `false`:
+    /// the key is verified as described above.
+    #[serde(default)]
+    #[uniffi(default = false)]
+    pub trust_recipient_public_key: bool,
 }
 
 /// Asks which public key a TON encrypted comment for a recipient would use.
@@ -44,6 +54,11 @@ pub struct EncryptedCommentRecipientRequest {
     #[serde(default)]
     #[uniffi(default = None)]
     pub recipient_public_key: Option<Vec<u8>>,
+    /// Opt in to use `recipient_public_key` as is, exactly as
+    /// [`CreateEncryptedCommentRequest::trust_recipient_public_key`] does.
+    #[serde(default)]
+    #[uniffi(default = false)]
+    pub trust_recipient_public_key: bool,
 }
 
 /// Requests explicit decryption of one encrypted-comment message body.

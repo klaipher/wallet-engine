@@ -29,11 +29,13 @@ use super::state::{OperationFamily, State, ensure_running};
 /// Requests and inputs that resolve one recipient's public key.
 ///
 /// `hint` is the caller-supplied key. It is used only when the account state
-/// shows an undeployed wallet, and only after it derives `recipient`.
+/// shows an undeployed wallet, and only after it derives `recipient`, unless
+/// `trusted` is set: then it is used as is, with no lookup and no check.
 struct RecipientKeyLookup {
     recipient: TonAddressString,
     network: Network,
     hint: Option<[u8; 32]>,
+    trusted: bool,
     account: HttpRequest,
     public_key: HttpRequest,
 }
@@ -59,6 +61,7 @@ impl WalletClient {
             ));
         }
         let hint = recipient_key_hint(request.recipient_public_key.as_deref())?;
+        let trusted = request.trust_recipient_public_key;
 
         let (generation, config, lookup, secret_request) = {
             let mut state = self.lock()?;
@@ -73,7 +76,8 @@ impl WalletClient {
             }
             let generation = next_resolution_generation(&mut state)?;
             let config = state.config.clone();
-            let lookup = recipient_key_lookup(&mut state, &config, request.recipient, hint)?;
+            let lookup =
+                recipient_key_lookup(&mut state, &config, request.recipient, hint, trusted)?;
             state.active_resolution = Some((generation, Vec::new()));
             (
                 generation,
@@ -126,7 +130,8 @@ impl WalletClient {
     /// and ignores any supplied key, because the contract reports its current
     /// key. For an undeployed wallet it uses the supplied key after verifying
     /// that the key derives the recipient address with supported default wallet
-    /// parameters.
+    /// parameters. With `trust_recipient_public_key` and a supplied key, the key is
+    /// returned as is, with no HTTP request and no check.
     ///
     /// `EncryptedCommentUnavailable` means the recipient cannot receive an
     /// encrypted comment: its wallet is frozen, its contract did not return a
@@ -138,16 +143,23 @@ impl WalletClient {
         request: EncryptedCommentRecipientRequest,
     ) -> Result<Vec<u8>, WalletClientError> {
         let hint = recipient_key_hint(request.recipient_public_key.as_deref())?;
+        let trusted = request.trust_recipient_public_key;
 
         let (generation, lookup) = {
             let mut state = self.lock()?;
             ensure_running(&state)?;
+            if trusted && let Some(key) = hint {
+                // Opted in: the key is the caller's, so there is nothing to look up and the
+                // single-flight slot stays free.
+                return Ok(key.to_vec());
+            }
             if state.active_send.is_some() || state.active_resolution.is_some() {
                 return Err(WalletClientError::SendAlreadyInProgress);
             }
             let generation = next_resolution_generation(&mut state)?;
             let config = state.config.clone();
-            let lookup = recipient_key_lookup(&mut state, &config, request.recipient, hint)?;
+            let lookup =
+                recipient_key_lookup(&mut state, &config, request.recipient, hint, trusted)?;
             state.active_resolution = Some((generation, Vec::new()));
             (generation, lookup)
         };
@@ -402,6 +414,11 @@ impl WalletClient {
         generation: u64,
         lookup: RecipientKeyLookup,
     ) -> Result<[u8; 32], WalletClientError> {
+        if lookup.trusted
+            && let Some(key) = lookup.hint
+        {
+            return Ok(key);
+        }
         let body = self
             .execute_encrypted_comment_request(generation, &lookup.account)
             .await?;
@@ -500,6 +517,7 @@ fn recipient_key_lookup(
     config: &WalletClientConfig,
     recipient: TonAddressString,
     hint: Option<[u8; 32]>,
+    trusted: bool,
 ) -> Result<RecipientKeyLookup, WalletClientError> {
     let account = build_toncenter_v2_request(
         config,
@@ -512,6 +530,7 @@ fn recipient_key_lookup(
         recipient,
         network: config.network,
         hint,
+        trusted,
         account,
         public_key,
     })
@@ -741,6 +760,7 @@ mod tests {
                 recipient: TonAddressString::try_from(RECIPIENT).expect("recipient"),
                 comment: "secret hello".to_owned(),
                 recipient_public_key: None,
+                trust_recipient_public_key: false,
             }),
         )
         .expect("comment encrypts");
@@ -781,6 +801,7 @@ mod tests {
                 recipient: recipient.clone(),
                 comment: "secret for an undeployed wallet".to_owned(),
                 recipient_public_key: Some(recipient_wallet.key_pair.public_key.to_vec()),
+                trust_recipient_public_key: false,
             }),
         )
         .expect("comment encrypts with the supplied key");
@@ -823,6 +844,7 @@ mod tests {
                     recipient: TonAddressString::try_from(RECIPIENT).expect("recipient"),
                     comment: "secret hello".to_owned(),
                     recipient_public_key: Some(vec![7; length]),
+                    trust_recipient_public_key: false,
                 }),
             )
             .expect_err("invalid key length must fail");
@@ -863,6 +885,7 @@ mod tests {
                 recipient: recipient.clone(),
                 comment: "must remain private".to_owned(),
                 recipient_public_key: Some(wrong_key.to_vec()),
+                trust_recipient_public_key: false,
             }),
         )
         .expect_err("a key for another wallet must fail");
@@ -885,6 +908,7 @@ mod tests {
                 recipient,
                 comment: "the correct key still works".to_owned(),
                 recipient_public_key: Some(correct_key),
+                trust_recipient_public_key: false,
             }),
         )
         .expect("rejected key does not leave a pending operation");
@@ -916,6 +940,7 @@ mod tests {
                 recipient,
                 comment: "for the current key".to_owned(),
                 recipient_public_key: Some(recipient_wallet.key_pair.public_key.to_vec()),
+                trust_recipient_public_key: false,
             }),
         )
         .expect("comment encrypts with the on-chain key");
@@ -929,6 +954,140 @@ mod tests {
         assert!(slot_released(&client));
     }
 
+    /// Opted in, as the Android app does for a recipient that rotated its signing key: the
+    /// key is used as is, with no lookup and no check against the recipient address.
+    #[test]
+    fn trusted_supplied_key_need_not_derive_the_recipient_address() {
+        const RECIPIENT_MNEMONIC: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let recipient_wallet =
+            derive_wallet(RECIPIENT_MNEMONIC, Network::Testnet).expect("recipient wallet derives");
+        let key_address =
+            TonAddressString::from_address(&recipient_wallet.address, Network::Testnet);
+        let config = client_config();
+        let source = config.address.clone();
+        let recipient = TonAddressString::try_from(RECIPIENT).expect("recipient");
+        assert_ne!(recipient, key_address);
+        let http = Arc::new(PublicKeyHost {
+            public_key: [0; 32],
+            requests: Mutex::new(Vec::new()),
+        });
+        let platform = Arc::new(SecretHost {
+            reasons: Mutex::new(Vec::new()),
+        });
+        let client =
+            WalletClient::new(config, http.clone(), platform.clone()).expect("client builds");
+
+        let body = block_on(
+            client.create_encrypted_comment(CreateEncryptedCommentRequest {
+                recipient,
+                comment: "use the supplied encryption key".to_owned(),
+                recipient_public_key: Some(recipient_wallet.key_pair.public_key.to_vec()),
+                trust_recipient_public_key: true,
+            }),
+        )
+        .expect("a trusted key need not derive the destination address");
+        let keys =
+            comment_keys(RECIPIENT_MNEMONIC.as_bytes(), Network::Testnet, &key_address).unwrap();
+        let plaintext = decrypt_comment_with_keys([&keys.signing], &source, &body)
+            .expect("holder of the supplied key decrypts the comment");
+        assert_eq!(plaintext, "use the supplied encryption key");
+        assert!(http.requests.lock().expect("request lock").is_empty());
+        assert_eq!(
+            *platform.reasons.lock().expect("reason lock"),
+            [SecretAccessReason::EncryptComment],
+        );
+        assert!(
+            client
+                .lock()
+                .expect("state lock")
+                .active_resolution
+                .is_none()
+        );
+    }
+
+    /// The default stays what the iOS app relies on: a key that does not derive the recipient
+    /// is rejected, and the opt-in is what turns that off.
+    #[test]
+    fn untrusted_key_for_another_undeployed_wallet_stays_rejected_by_default() {
+        let config = client_config();
+        let recipient = config.address.clone();
+        let wrong_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+        let http = Arc::new(RecipientHost::new(
+            Some("uninit"),
+            GetterReply::Key(wrong_key),
+        ));
+        let platform = Arc::new(SecretHost {
+            reasons: Mutex::new(Vec::new()),
+        });
+        let client =
+            WalletClient::new(config, http.clone(), platform.clone()).expect("client builds");
+
+        let request = |trust_recipient_public_key| CreateEncryptedCommentRequest {
+            recipient: recipient.clone(),
+            comment: "key rotation".to_owned(),
+            recipient_public_key: Some(wrong_key.to_vec()),
+            trust_recipient_public_key,
+        };
+        assert_eq!(
+            block_on(client.create_encrypted_comment(request(false))).expect_err("rejected"),
+            encrypted_comment_error(EncryptedCommentError::RecipientPublicKeyMismatch.to_string()),
+        );
+        assert!(platform.reasons.lock().expect("reason lock").is_empty());
+        block_on(client.create_encrypted_comment(request(true))).expect("opted in");
+        assert_eq!(
+            *platform.reasons.lock().expect("reason lock"),
+            [SecretAccessReason::EncryptComment],
+        );
+    }
+
+    #[test]
+    fn trusted_resolution_returns_the_supplied_key_even_while_the_slot_is_busy() {
+        let config = secretless_config();
+        let recipient = config.address.clone();
+        let correct_key = config.public_key.clone();
+        let wrong_key = SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+        let http = Arc::new(RecipientHost::new(None, GetterReply::HostFailure));
+        let platform = secret_host();
+        let client =
+            WalletClient::new(config, http.clone(), platform.clone()).expect("client builds");
+        client.lock().expect("state lock").active_resolution = Some((u64::MAX, Vec::new()));
+
+        assert_eq!(
+            resolve_trusted(&client, recipient.clone(), Some(correct_key.clone()))
+                .expect("the supplied key is returned as is"),
+            correct_key
+        );
+        assert_eq!(
+            resolve_trusted(&client, recipient.clone(), Some(wrong_key.to_vec())).unwrap(),
+            wrong_key.to_vec()
+        );
+        assert!(matches!(
+            resolve_trusted(&client, recipient.clone(), Some(vec![7; 31])),
+            Err(WalletClientError::EncryptedCommentUnavailable { .. })
+        ));
+        // Without a key the opt-in changes nothing: the slot is checked as before.
+        assert_eq!(
+            resolve_trusted(&client, recipient, None),
+            Err(WalletClientError::SendAlreadyInProgress)
+        );
+        assert_eq!(http.request_count(), 0);
+        assert!(platform.reasons.lock().expect("reason lock").is_empty());
+    }
+
+    fn resolve_trusted(
+        client: &WalletClient,
+        recipient: TonAddressString,
+        recipient_public_key: Option<Vec<u8>>,
+    ) -> Result<Vec<u8>, WalletClientError> {
+        block_on(
+            client.resolve_encrypted_comment_recipient(EncryptedCommentRecipientRequest {
+                recipient,
+                recipient_public_key,
+                trust_recipient_public_key: true,
+            }),
+        )
+    }
+
     fn resolve(
         client: &WalletClient,
         recipient: TonAddressString,
@@ -938,6 +1097,7 @@ mod tests {
             client.resolve_encrypted_comment_recipient(EncryptedCommentRecipientRequest {
                 recipient,
                 recipient_public_key,
+                trust_recipient_public_key: false,
             }),
         )
     }
@@ -1191,6 +1351,7 @@ mod tests {
                     recipient: raw_recipient(),
                     comment: "must stay private".to_owned(),
                     recipient_public_key: None,
+                    trust_recipient_public_key: false,
                 }),
             )
             .expect_err("nothing to encrypt for");

@@ -183,6 +183,9 @@ before protected-secret access. The engine requests the protected mnemonic with
 `SecretAccessReason.encryptComment`, and returns a BOC. Use that BOC as a
 `SendMessageBody.rawPayload`, then preview and send the same intent.
 
+To use a supplied key as is, with no lookup and no address check (a recipient that rotated
+its signing key), set `trustRecipientPublicKey` to true; the caller authenticates the key. The default `false` keeps the verification above.
+
 `WalletClient.resolveEncryptedCommentRecipient` takes the same recipient and
 optional key and returns the key `createEncryptedComment` would encrypt for,
 without any protected-secret access. `EncryptedCommentUnavailable` means the

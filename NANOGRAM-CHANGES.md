@@ -1,0 +1,18 @@
+# How this wallet-engine differs from i582/wallet-engine
+
+Upstream: https://github.com/i582/wallet-engine. Base: e59e0d8 ("refactor: encrypted comments key check"). Ours: branch
+`nanogram`, used by Nanogram for iOS and Android. History: [CHANGELOG.md](CHANGELOG.md) (its Unreleased section lists our
+additions).
+
+### Delivery forms and previews (from the Android fork)
+- What: `prepare_nft_transfer`, `preview_key_rotation`, `external_boc` and `internal_boc` on `PreparedKeyRotation`, and
+  `TonConnectDerivedSession::encrypt_envelope` and `decrypt_envelope`.
+- Where: `src/engine/nft_transfer.rs`, `src/engine/key_rotation.rs`, `src/engine/preview.rs`, `src/wallet/key_rotation.rs`,
+  `src/ton_connect/derived.rs`, `src/domain/nft_send.rs`.
+- Upstream: no. These come from klaipher/wallet-engine 5c65e47c, written for the Android app.
+
+### Recipient key for encrypted comments
+- What: the recipient public key is verified by default, as upstream does. The new `trust_recipient_public_key` field
+  (default false) uses a supplied key as is, for recipients that rotated their signing key.
+- Where: `src/domain/encrypted_comment.rs`, `src/engine/encrypted_comment.rs`, `web/src/types.ts`.
+- Upstream: no.

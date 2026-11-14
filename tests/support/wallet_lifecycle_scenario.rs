@@ -348,6 +348,7 @@ impl CommentSender {
                     recipient: context.wallet_address.clone(),
                     comment: comment.to_owned(),
                     recipient_public_key: None,
+                    trust_recipient_public_key: false,
                 }),
         )
         .map_err(|error| format!("encrypting {comment:?} to the on-chain key failed: {error}"))

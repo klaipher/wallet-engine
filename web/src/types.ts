@@ -87,6 +87,12 @@ export interface CreateEncryptedCommentRequest {
    * it derives the recipient address using supported default wallet parameters.
    */
   readonly recipientPublicKey?: number[] | null
+  /**
+   * Opt in to use `recipientPublicKey` as is: no lookup and no check that it derives the
+   * recipient address, for a recipient that rotated its signing key. The caller authenticates
+   * the key. Default `false`.
+   */
+  readonly trustRecipientPublicKey?: boolean
 }
 
 /** Asks which key an encrypted comment for a recipient would use, without any secret. */
@@ -94,6 +100,8 @@ export interface EncryptedCommentRecipientRequest {
   readonly recipient: string
   /** Optional 32-byte Ed25519 key, verified exactly as in `CreateEncryptedCommentRequest`. */
   readonly recipientPublicKey?: number[] | null
+  /** Opt in to use `recipientPublicKey` as is, as in `CreateEncryptedCommentRequest`. Default `false`. */
+  readonly trustRecipientPublicKey?: boolean
 }
 
 /** Decrypts an encrypted-comment BOC from the specified sender. */
