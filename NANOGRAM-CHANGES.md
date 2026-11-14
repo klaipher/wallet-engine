@@ -10,6 +10,8 @@ additions).
 - Where: `src/engine/nft_transfer.rs`, `src/engine/key_rotation.rs`, `src/engine/preview.rs`, `src/wallet/key_rotation.rs`,
   `src/ton_connect/derived.rs`, `src/domain/nft_send.rs`.
 - Upstream: no. These come from klaipher/wallet-engine 5c65e47c, written for the Android app.
+- Proof wording: the files of the three feature commits are blob-identical to 5c65e47c except `src/wallet/mod.rs`, which
+  differs on purpose: it keeps `mod recipient_public_key` (5c65e47c removes that module; see the next section).
 
 ### Recipient key for encrypted comments
 - What: the recipient public key is verified by default, as upstream does. The new `trust_recipient_public_key` field
