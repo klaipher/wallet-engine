@@ -226,12 +226,17 @@ pub(crate) fn prepare_internal_signed_transfer(
 }
 
 /// Builds both supported delivery forms from one account snapshot and expiry.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Both signed forms share the same wallet state"
+)]
 pub(crate) fn prepare_transfer_pair(
     mnemonic_bytes: &[u8],
     record_id: &NonEmptyString,
     source: &TonAddressString,
     network: Network,
     request: &SendRequest,
+    gasless_intent: Option<crate::SendIntent>,
     account: &FreshSendAccount,
     valid_until: u64,
 ) -> Result<(PreparedTransfer, PreparedTransfer), TransferError> {
@@ -244,12 +249,16 @@ pub(crate) fn prepare_transfer_pair(
         account,
         valid_until,
     )?;
+    let gasless_request = gasless_intent.map(|intent| SendRequest {
+        intent,
+        ..request.clone()
+    });
     let internal = prepare_internal_signed_transfer(
         mnemonic_bytes,
         record_id,
         source,
         network,
-        request,
+        gasless_request.as_ref().unwrap_or(request),
         account,
         valid_until,
     )?;
@@ -322,6 +331,17 @@ pub(crate) fn prepare_transfer_emulation(
         .map_err(TransferError::InvalidBoc)
 }
 
+#[uniffi::export]
+#[must_use]
+pub fn build_contract_state_init(code: Vec<u8>, data: Vec<u8>) -> Option<Boc> {
+    let code = Boc::try_from(code).ok()?;
+    let data = Boc::try_from(data).ok()?;
+    let code = TonCell::from_boc(code.as_bytes().to_vec()).ok()?;
+    let data = TonCell::from_boc(data.as_bytes().to_vec()).ok()?;
+    let state_init = StateInit::new(code, data);
+    Boc::try_from(state_init.to_boc().ok()?).ok()
+}
+
 /// Serializes one ordered message batch and selects each wallet send mode.
 fn build_internal_messages(
     send_messages: &[SendMessage],
@@ -346,6 +366,12 @@ fn build_internal_message(send_message: &SendMessage) -> Result<(TonCell, u8), T
             (amount, EXACT_AMOUNT_SEND_MODE)
         }
         SendAmount::All => (0, ALL_BALANCE_SEND_MODE),
+        SendAmount::ExactWithMode { nanograms, mode } => {
+            let amount = nanograms
+                .try_to::<u128>()
+                .map_err(|_| TransferError::AmountOutOfRange)?;
+            (amount, *mode)
+        }
     };
     let mut info = CommonMsgInfoInt::new(
         send_message.destination.as_address().to_msg_address(),
@@ -544,6 +570,78 @@ mod tests {
         let message = Msg::<TonCell>::from_cell(&cell).expect("decode internal message");
 
         assert_eq!(&*message.body, &payload);
+    }
+
+    #[test]
+    fn escrow_contract_message_preserves_exact_mode_and_deployment_cells() {
+        let mut code = TonCell::builder();
+        code.write_num(&17_u8, 8).unwrap();
+        let code = code.build().unwrap();
+        let mut data = TonCell::builder();
+        data.write_num(&42_u8, 8).unwrap();
+        let data = data.build().unwrap();
+        let state_init = build_contract_state_init(code.to_boc().unwrap(), data.to_boc().unwrap())
+            .expect("valid state init");
+        let message = send_message(
+            SendAmount::ExactWithMode {
+                nanograms: 1_000_000_001_u64.into(),
+                mode: 2,
+            },
+            SendMessageBody::RawPayload {
+                boc: Boc::try_from(data.to_boc().unwrap()).unwrap(),
+            },
+            Some(state_init),
+        );
+        let intent = SendIntent {
+            expiration: SendExpiration::EngineDefault,
+            messages: vec![message],
+        };
+        assert_eq!(
+            intent
+                .exact_value_total()
+                .unwrap()
+                .unwrap()
+                .try_to::<u64>()
+                .unwrap(),
+            1_000_000_001
+        );
+        let source = derive_source(PRE_ROTATION_MNEMONIC.as_bytes(), Network::Testnet).unwrap();
+        let source = TonAddressString::from_address(&source, Network::Testnet);
+        let mut request = single_message_request("escrow-offer");
+        request.intent = intent;
+        let prepared = prepare_transfer(
+            PRE_ROTATION_MNEMONIC.as_bytes(),
+            &NonEmptyString::try_from("escrow-wallet").unwrap(),
+            &source,
+            Network::Testnet,
+            &request,
+            &FreshSendAccount {
+                status: crate::AccountStatus::Active,
+                seqno: 7,
+            },
+            1_900_000_000,
+        )
+        .expect("escrow wallet message signs");
+        let envelope = Msg::<TonCell>::from_boc(prepared.signed_boc.as_bytes().to_vec()).unwrap();
+        let (body, _) = WalletExtMsgBody::read_signed(&mut envelope.body.value.parser()).unwrap();
+        assert_eq!(body.msgs_modes, vec![2]);
+        let message = Msg::<TonCell>::from_cell(&body.msgs[0]).unwrap();
+        let info = message.info.as_int().unwrap();
+        assert_eq!(
+            info.dst,
+            TonAddress::from_str(DESTINATION).unwrap().to_msg_address()
+        );
+        assert_eq!(info.value.coins, TLBCoins::new(1_000_000_001));
+        assert_eq!(&*message.body, &data);
+        assert_eq!(&*message.init.unwrap(), &StateInit::new(code, data));
+        assert!(build_contract_state_init(vec![0; 4], vec![]).is_none());
+
+        let mut unsafe_intent = request.intent;
+        unsafe_intent.messages[0].amount = SendAmount::ExactWithMode {
+            nanograms: 1_u64.into(),
+            mode: 128,
+        };
+        assert!(unsafe_intent.exact_value_total().is_err());
     }
 
     #[test]
@@ -760,6 +858,7 @@ mod tests {
             &source,
             Network::Testnet,
             &request,
+            None,
             &account,
             valid_until,
         )
@@ -790,6 +889,67 @@ mod tests {
         assert_eq!(external_body.valid_until, internal_body.valid_until);
         assert_eq!(external_body.msg_seqno, account.seqno);
         assert_eq!(external_body.valid_until, valid_until as u32);
+    }
+
+    #[test]
+    fn transfer_pair_signs_distinct_normal_and_gasless_contract_messages() {
+        let source = derive_source(PRE_ROTATION_MNEMONIC.as_bytes(), Network::Testnet)
+            .expect("fixture mnemonic derives a wallet");
+        let source = TonAddressString::from_address(&source, Network::Testnet);
+        let normal = single_message_request("paired-contract-transfer");
+        let mut gasless = normal.intent.clone();
+        gasless.messages[0].amount = SendAmount::ExactWithMode {
+            nanograms: "0".to_owned().try_into().expect("zero is a valid amount"),
+            mode: 2,
+        };
+        gasless.messages[0].destination = TonAddressString::try_from(
+            "0:3333333333333333333333333333333333333333333333333333333333333333",
+        )
+        .expect("valid alternate destination");
+        gasless.messages[0].bounce = true;
+        gasless.messages[0].body = SendMessageBody::Comment {
+            text: "relayed accept".to_owned(),
+        };
+        let account = FreshSendAccount {
+            status: crate::AccountStatus::Active,
+            seqno: 42,
+        };
+
+        let (external, internal) = prepare_transfer_pair(
+            PRE_ROTATION_MNEMONIC.as_bytes(),
+            &NonEmptyString::try_from("record").expect("record id is valid"),
+            &source,
+            Network::Testnet,
+            &normal,
+            Some(gasless.clone()),
+            &account,
+            1_900_000_000,
+        )
+        .expect("both contract variants sign");
+
+        let external_message = Msg::<TonCell>::from_boc(external.signed_boc.as_bytes().to_vec())
+            .expect("external BOC decodes");
+        let (external_body, _) =
+            WalletExtMsgBody::read_signed(&mut external_message.body.value.parser())
+                .expect("external signed body decodes");
+        let internal_message = Msg::<TonCell>::from_boc(internal.signed_boc.as_bytes().to_vec())
+            .expect("internal BOC decodes");
+        let (internal_body, _) = ton::ton_wallet::WalletInternalSignedBody::read_signed(
+            &mut internal_message.body.value.parser(),
+        )
+        .expect("internal signed body decodes");
+
+        let (normal_message, normal_mode) =
+            build_internal_message(&normal.intent.messages[0]).expect("normal message builds");
+        let (gasless_message, gasless_mode) =
+            build_internal_message(&gasless.messages[0]).expect("gasless message builds");
+        assert_ne!(normal_message, gasless_message);
+        assert_eq!(external_body.msgs, vec![normal_message]);
+        assert_eq!(external_body.msgs_modes, vec![normal_mode]);
+        assert_eq!(internal_body.msgs, vec![gasless_message]);
+        assert_eq!(internal_body.msgs_modes, vec![gasless_mode]);
+        assert_eq!(external_body.msg_seqno, internal_body.msg_seqno);
+        assert_eq!(external_body.valid_until, internal_body.valid_until);
     }
 
     #[test]

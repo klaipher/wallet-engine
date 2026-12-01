@@ -4,6 +4,14 @@ This file records user-visible changes to Wallet Engine.
 
 ## [Unreleased]
 
+### Merged from upstream (i582/wallet-engine 88df18f, Telegram-iOS 13.5's pin)
+
+- `PrepareTransferRequest.gasless_messages` (optional): `prepare_transfer` signs distinct normal and gasless (relayer) message sets; `None` signs the same messages for both forms.
+- `SendAmount::ExactWithMode`: an explicit TON send mode (1, 2, 16 only) is kept for contract transfers.
+- TON Connect `signData` `cell` payloads are decoded for the preview (`ton_connect_tlb`).
+- TON Center DNS resolution parameters updated; `rustix` 1.1.5; clippy and `cargo deny` fixes.
+- `prepare_nft_transfer` passes `gasless_messages: None` (both forms carry the TEP-62 transfer).
+
 ### Added
 
 - Added the opt-in `trust_recipient_public_key` field (default `false`) to `CreateEncryptedCommentRequest` and `EncryptedCommentRecipientRequest`. With `true` and a supplied `recipient_public_key`, the engine uses the key as is: no lookup and no check that it derives the recipient address, for recipients that rotated their signing key. The default keeps the verification below.

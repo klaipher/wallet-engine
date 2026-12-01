@@ -34,6 +34,8 @@ impl WalletClient {
         self.prepare_transfer(PrepareTransferRequest {
             operation_id: request.operation_id,
             intent: canonical.intent,
+            // Both delivery forms carry the same TEP-62 message (upstream's gasless variant is for relayer fees).
+            gasless_messages: None,
         })
         .await
     }

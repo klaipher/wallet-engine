@@ -1,6 +1,7 @@
 # How this wallet-engine differs from i582/wallet-engine
 
-Upstream: https://github.com/i582/wallet-engine. Base: e59e0d8 ("refactor: encrypted comments key check"). Ours: branch
+Upstream: https://github.com/i582/wallet-engine. Base: 88df18f ("fix(rust): resolve signData decoder clippy warnings",
+Telegram-iOS 13.5's pin; merged 2026-12-01 over the earlier base e59e0d8). Ours: branch
 `nanogram`, used by Nanogram for iOS and Android. History: [CHANGELOG.md](CHANGELOG.md) (its Unreleased section lists our
 additions).
 
@@ -10,6 +11,8 @@ additions).
 - Where: `src/engine/nft_transfer.rs`, `src/engine/key_rotation.rs`, `src/engine/preview.rs`, `src/wallet/key_rotation.rs`,
   `src/ton_connect/derived.rs`, `src/domain/nft_send.rs`.
 - Upstream: no. These come from klaipher/wallet-engine 5c65e47c, written for the Android app.
+- With upstream's gasless delivery variant (`PrepareTransferRequest.gasless_messages`, 88df18f's range):
+  `prepare_nft_transfer` passes `None`, so both delivery forms carry the same TEP-62 message, as before.
 - Proof wording: the files of the three feature commits are blob-identical to 5c65e47c except `src/wallet/mod.rs`, which
   differs on purpose: it keeps `mod recipient_public_key` (5c65e47c removes that module; see the next section).
 
