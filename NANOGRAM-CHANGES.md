@@ -5,6 +5,11 @@ Telegram-iOS 13.5's pin; merged 2026-12-01 over the earlier base e59e0d8). Ours:
 `nanogram`, used by Nanogram for iOS and Android. History: [CHANGELOG.md](CHANGELOG.md) (its Unreleased section lists our
 additions).
 
+### Fuzz target for untrusted input
+- What: `fuzz/` (cargo-fuzz): `signData` cells with their TL-B schema, `BoC` bytes, `ton://transfer` links and addresses
+  through the exported functions. Run `cargo +nightly fuzz run inputs`.
+- Upstream: no.
+
 ### Dependency versions with security fixes
 - What: `serde_json` =1.0.157 and `curve25519-dalek` =4.1.4 where upstream pins 1.0.151 and 4.1.3, in the manifests and
   lock files of every workspace here.
