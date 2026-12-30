@@ -38,3 +38,8 @@ additions).
   (default false) uses a supplied key as is, for recipients that rotated their signing key.
 - Where: `src/domain/encrypted_comment.rs`, `src/engine/encrypted_comment.rs`, `web/src/types.ts`.
 - Upstream: no.
+
+### `forbid(unsafe_code)` in the source
+- What: the crate attribute, besides the lint of `Cargo.toml` that Bazel does not pass.
+- Where: `src/lib.rs`.
+- Upstream: yes, as is.

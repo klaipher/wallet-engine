@@ -30,6 +30,7 @@
 //! wallet-state lock cycle. Hosts own chain streams and native TON Connect
 //! transport connections.
 
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(
