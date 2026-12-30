@@ -29,7 +29,8 @@ impl Metadata for JettonMetadata {
             Some(dec) => Some(dec),
             None => META_DECIMALS
                 .use_string_or(None, dict)
-                .map(|v| v.as_str().parse::<u8>().unwrap()),
+                // The contract's own text: not a number is no number, not a panic.
+                .and_then(|v| v.parse::<u8>().ok()),
         };
 
         Ok(JettonMetadata {

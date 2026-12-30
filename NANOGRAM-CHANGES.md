@@ -10,6 +10,11 @@ additions).
   through the exported functions. Run `cargo +nightly fuzz run inputs`.
 - Upstream: no.
 
+### Vendored `ton`: metadata without a panic
+- What: `JettonMetadata::from_data` ignores `decimals` that are no number from 0 to 255 (it panicked); `forbid(unsafe_code)`.
+- Where: `vendor/ton/src/tep/jetton/jetton_metadata.rs`, `vendor/ton/src/lib.rs`, `tests/vendored_ton.rs`.
+- Upstream: no.
+
 ### Dependency versions with security fixes
 - What: `serde_json` =1.0.157 and `curve25519-dalek` =4.1.4 where upstream pins 1.0.151 and 4.1.3, in the manifests and
   lock files of every workspace here.
