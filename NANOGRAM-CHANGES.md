@@ -40,6 +40,7 @@ additions).
 - Upstream: no.
 
 ### `forbid(unsafe_code)` in the source
-- What: the crate attribute, besides the lint of `Cargo.toml` that Bazel does not pass.
-- Where: `src/lib.rs`.
+- What: the crate attribute, besides the lint of `Cargo.toml` that Bazel does not pass. The C++ bindings generator is on
+  edition 2024.
+- Where: `src/lib.rs`, `bindgen/cpp/bindgen/Cargo.toml`.
 - Upstream: yes, as is.

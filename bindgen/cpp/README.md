@@ -6,7 +6,7 @@ as a separate project from `uniffi-rs`, as per
 
 # How to install
 
-Minimum Rust version required to install `uniffi-bindgen-cpp` is `1.74`.
+Minimum Rust version required to install `uniffi-bindgen-cpp` is `1.85` (edition 2024).
 Newer Rust versions should also work fine.
 
 ```bash
