@@ -5,6 +5,12 @@ Telegram-iOS 13.5's pin; merged 2026-12-01 over the earlier base e59e0d8). Ours:
 `nanogram`, used by Nanogram for iOS and Android. History: [CHANGELOG.md](CHANGELOG.md) (its Unreleased section lists our
 additions).
 
+### Dependency versions with security fixes
+- What: `serde_json` =1.0.157 and `curve25519-dalek` =4.1.4 where upstream pins 1.0.151 and 4.1.3, in the manifests and
+  lock files of every workspace here.
+- Why: RUSTSEC-2026-0650, -0649, -0659 (serde_json) and -0620 (curve25519-dalek).
+- Upstream: no; drop the difference when upstream's pins pass these versions.
+
 ### Delivery forms and previews (from the Android fork)
 - What: `prepare_nft_transfer`, `preview_key_rotation`, `external_boc` and `internal_boc` on `PreparedKeyRotation`, and
   `TonConnectDerivedSession::encrypt_envelope` and `decrypt_envelope`.

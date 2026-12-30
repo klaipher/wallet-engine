@@ -4,6 +4,10 @@ This file records user-visible changes to Wallet Engine.
 
 ## [Unreleased]
 
+### Security
+
+- `serde_json` 1.0.157 (RUSTSEC-2026-0650, -0649, -0659: stack overflow and unchecked JSON while parsing untrusted input) and `curve25519-dalek` 4.1.4 (RUSTSEC-2026-0620, AVX-512 backend) in every workspace and lock file; `rustix` 1.1.7 (build-time), `quinn-proto` 0.11.19 and `quinn-udp` 0.5.16 (tests only). Exact pins stay exact: a host that pins `serde_json` or `curve25519-dalek` for itself moves with this commit.
+
 ### Merged from upstream (i582/wallet-engine 88df18f, Telegram-iOS 13.5's pin)
 
 - `PrepareTransferRequest.gasless_messages` (optional): `prepare_transfer` signs distinct normal and gasless (relayer) message sets; `None` signs the same messages for both forms.
