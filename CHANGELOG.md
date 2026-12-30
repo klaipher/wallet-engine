@@ -8,7 +8,7 @@ This file records user-visible changes to Wallet Engine.
 
 - The crate forbids `unsafe_code` in the source itself, so builds that do not pass Cargo's lints forbid it too.
 - The C++ bindings generator (`bindgen/cpp/bindgen`) is on edition 2024, as the Apple and Kotlin ones. Its output is the
-  same (the order of `wallet_engine_scaffolding.hpp` varies from run to run, before as after).
+  same (the order in `wallet_engine.hpp` varies from run to run, before as after).
 
 ### Security
 
