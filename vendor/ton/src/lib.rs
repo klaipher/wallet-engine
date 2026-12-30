@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 pub use ton_core; // re-export
 pub mod block_tlb;
 pub mod errors;
