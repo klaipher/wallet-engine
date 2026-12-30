@@ -16,7 +16,8 @@ additions).
 - Upstream: no.
 
 ### Dependency versions with security fixes
-- What: `serde_json` =1.0.157 and `curve25519-dalek` =4.1.4 where upstream pins 1.0.151 and 4.1.3, in the manifests and
+- What: `serde_json` =1.0.157 and `curve25519-dalek` =4.1.4 where upstream pins 1.0.151 and 4.1.3, and `serde` =1.0.230
+  where it pins 1.0.229 (withdrawn from crates.io), in the manifests and
   lock files of every workspace here.
 - Why: RUSTSEC-2026-0650, -0649, -0659 (serde_json) and -0620 (curve25519-dalek).
 - Upstream: no; drop the difference when upstream's pins pass these versions.
