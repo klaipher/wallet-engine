@@ -44,3 +44,6 @@ additions).
   edition 2024.
 - Where: `src/lib.rs`, `bindgen/cpp/bindgen/Cargo.toml`.
 - Upstream: yes, as is.
+
+### UniFFI binding generation
+- Wallet and Apple/Kotlin binding generators use UniFFI 0.33.0. The Swift postprocessor validates the generator's Sendable callback shape.

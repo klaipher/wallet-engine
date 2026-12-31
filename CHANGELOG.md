@@ -2,6 +2,10 @@
 
 This file records user-visible changes to Wallet Engine.
 
+## Unreleased
+
+- Move the wallet engine and Apple/Kotlin binding generators to UniFFI 0.33.0; validate the new Swift Sendable callbacks.
+
 ## [Unreleased]
 
 ### Changed

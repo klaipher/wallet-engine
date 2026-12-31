@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
-uniffi = { version = "=0.32.0", features = ["cli"] }
+uniffi = { version = "=0.33.0", features = ["cli"] }
 
 [lints.clippy]
 expect_used = "deny"
