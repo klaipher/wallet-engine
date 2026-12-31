@@ -53,4 +53,6 @@ additions).
 - Upstream: yes, as is.
 
 ### UniFFI binding generation
-- Wallet and Apple/Kotlin binding generators use UniFFI 0.33.0. The Swift postprocessor validates the generator's Sendable callback shape.
+- Wallet and Apple, Kotlin and C++ binding generators use UniFFI 0.33.0. The Swift postprocessor validates the generator's Sendable callback shape.
+
+- The C++ generator loads component interfaces with BindgenLoader. When updating UniFFI, verify the library output matches individual crate generation and check that UDL overrides still apply. Independent types use a stable order.
