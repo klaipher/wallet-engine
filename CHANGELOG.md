@@ -4,6 +4,8 @@ This file records user-visible changes to Wallet Engine.
 
 ## Unreleased
 
+- 2026-12-31 (569390f). Remove the unused cbindgen dependency from xtask. The binding generator continues to use UniFFI 0.33.0.
+
 - Move the wallet engine and Apple/Kotlin binding generators to UniFFI 0.33.0; validate the new Swift Sendable callbacks.
 
 ## [Unreleased]

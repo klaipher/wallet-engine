@@ -5,6 +5,13 @@ Telegram-iOS 13.5's pin; merged 2026-12-01 over the earlier base e59e0d8). Ours:
 `nanogram`, used by Nanogram for iOS and Android. History: [CHANGELOG.md](CHANGELOG.md) (its Unreleased section lists our
 additions).
 
+### Binding generator dependencies
+- What: xtask uses UniFFI without a separate cbindgen dependency.
+- Why: the generator has no cbindgen call sites, and Cargo checks unused manifest dependencies.
+- Where: `xtask/Cargo.toml`, `xtask/Cargo.lock` (569390f).
+- Upstream: yes, if the generator uses the same backend.
+- Sync: check `cargo metadata --manifest-path xtask/Cargo.toml --locked` and the generated API after a change of backend.
+
 ### Fuzz target for untrusted input
 - What: `fuzz/` (cargo-fuzz): `signData` cells with their TL-B schema, `BoC` bytes, `ton://transfer` links and addresses
   through the exported functions. Run `cargo +nightly fuzz run inputs`.
