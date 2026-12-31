@@ -1,10 +1,19 @@
 mod bindings;
 
-use anyhow::Context;
+use anyhow::{Context, Result, bail};
 use camino::Utf8PathBuf;
 use clap::Parser;
 
-use bindings::cpp::CppBindingGenerator;
+use bindings::cpp::write_bindings;
+use uniffi_bindgen::{BindgenLoader, BindgenPaths, ComponentInterface, GlobalConfig};
+
+struct UdlDirectory(Utf8PathBuf);
+
+impl uniffi_bindgen::BindgenPathsLayer for UdlDirectory {
+    fn get_crate_root(&self, _name: &str) -> Option<Utf8PathBuf> {
+        Some(self.0.clone())
+    }
+}
 
 #[derive(Parser)]
 struct Args {
@@ -23,43 +32,45 @@ struct Args {
     source: Utf8PathBuf,
 }
 
-fn main() {
+fn main() -> Result<()> {
     let args = Args::parse();
-
-    if args.library_mode {
-        let config_supplier = {
-            use uniffi_bindgen::cargo_metadata::CrateConfigSupplier;
-            let cmd = ::cargo_metadata::MetadataCommand::new();
-            let metadata = cmd.exec().context("error running cargo metadata").unwrap();
-            CrateConfigSupplier::from(metadata)
-        };
-
-        uniffi_bindgen::library_mode::generate_bindings(
-            &args.source,
-            args.crate_name,
-            &CppBindingGenerator {
-                scaffolding_mode: args.scaffolding_mode,
-            },
-            &config_supplier,
-            args.config.as_deref(),
-            &args.out_dir.unwrap(),
-            false,
-        )
-        .context("Failed to generate bindings using library mode")
-        .unwrap();
-    } else {
-        uniffi_bindgen::generate_external_bindings(
-            &CppBindingGenerator {
-                scaffolding_mode: args.scaffolding_mode,
-            },
-            args.source,
-            args.config.as_deref(),
-            args.out_dir,
-            args.lib_file,
-            args.crate_name.as_deref(),
-            false,
-        )
-        .context("Failed to generate external bindings")
-        .unwrap();
+    if args.scaffolding_mode {
+        bail!("C++ scaffolding generation is not supported");
     }
+    let mut paths = BindgenPaths::default();
+    let mut overrides = None;
+    if args.library_mode {
+        paths.add_cargo_metadata_layer(Default::default())?;
+    } else {
+        let root = uniffi_bindgen::guess_crate_root(&args.source)?;
+        paths.add_layer(UdlDirectory(root.to_owned()));
+        if let Some(path) = &args.config {
+            let text = std::fs::read_to_string(path)?;
+            overrides = Some(toml::from_str(&text)?);
+        }
+    }
+    let loader = BindgenLoader::new(paths, GlobalConfig::default());
+    let mut interfaces = if !args.library_mode
+        && let Some(name) = &args.crate_name
+    {
+        let udl = std::fs::read_to_string(&args.source)?;
+        vec![ComponentInterface::from_webidl(&udl, name)?]
+    } else {
+        let metadata = loader
+            .load_metadata(&args.source)
+            .with_context(|| format!("Failed to read UniFFI metadata from {}", args.source))?;
+        loader.load_cis(&args.source, metadata)?
+    };
+    if let Some(library) = &args.lib_file {
+        for ci in &mut interfaces {
+            uniffi_bindgen::macro_metadata::add_to_ci_from_library(ci, library)?;
+        }
+    }
+    let out_dir = args
+        .out_dir
+        .as_deref()
+        .or_else(|| args.source.parent())
+        .context("Missing output directory")?;
+    let filter = args.crate_name.as_deref().filter(|_| args.library_mode);
+    write_bindings(&loader, interfaces, out_dir, filter, overrides.as_ref())
 }

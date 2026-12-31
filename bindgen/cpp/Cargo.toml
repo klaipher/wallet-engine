@@ -5,5 +5,5 @@ exclude = ["fixtures"]
 resolver = "2"
 
 [workspace.dependencies]
-uniffi = "=0.32.0"
-uniffi_bindgen = { version = "=0.32.0", features = ["cargo-metadata"] }
+uniffi = "=0.33.0"
+uniffi_bindgen = { version = "=0.33.0", features = ["cargo-metadata"] }

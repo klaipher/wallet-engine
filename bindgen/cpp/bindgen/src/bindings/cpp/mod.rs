@@ -2,17 +2,14 @@ pub(crate) mod gen_cpp;
 
 use std::{fmt::Debug, fs};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
+use camino::Utf8Path;
 use uniffi_bindgen::{
-    BindingGenerator, Component, ComponentInterface, GenerationSettings,
+    BindgenLoader, Component, ComponentInterface,
     interface::{DefaultValue, Literal},
 };
 
 use self::gen_cpp::{Bindings, generate_cpp_bindings};
-
-pub(crate) struct CppBindingGenerator {
-    pub scaffolding_mode: bool,
-}
 
 /// A Trait to help render types in a language specific format.
 pub trait CodeType: Debug {
@@ -56,51 +53,46 @@ pub trait CodeType: Debug {
     }
 }
 
-impl BindingGenerator for CppBindingGenerator {
-    type Config = gen_cpp::Config;
-
-    fn new_config(&self, root_toml: &toml::Value) -> Result<Self::Config> {
-        Ok(match root_toml.get("bindings").and_then(|b| b.get("cpp")) {
-            Some(v) => v.clone().try_into()?,
-            None => Default::default(),
-        })
-    }
-
-    fn update_component_configs(
-        &self,
-        _settings: &GenerationSettings,
-        _components: &mut Vec<uniffi_bindgen::Component<Self::Config>>,
-    ) -> Result<()> {
-        return Ok(());
-    }
-
-    fn write_bindings(
-        &self,
-        settings: &GenerationSettings,
-        components: &[uniffi_bindgen::Component<Self::Config>],
-    ) -> Result<()> {
-        for Component { ci, config, .. } in components {
-            if self.scaffolding_mode {
-                unimplemented!("Cpp scaffolding is not supported yet!");
-            } else {
-                let Bindings {
-                    scaffolding_header,
-                    header,
-                    source,
-                } = generate_cpp_bindings(&ci, &config)?;
-
-                let scaffolding_header_path = settings
-                    .out_dir
-                    .join(format!("{}_scaffolding.hpp", ci.namespace()));
-                let header_path = settings.out_dir.join(format!("{}.hpp", ci.namespace()));
-                let source_path = settings.out_dir.join(format!("{}.cpp", ci.namespace()));
-
-                fs::write(&scaffolding_header_path, scaffolding_header)?;
-                fs::write(&header_path, header)?;
-                fs::write(&source_path, source)?;
-            }
+pub(crate) fn write_bindings(
+    loader: &BindgenLoader,
+    interfaces: Vec<ComponentInterface>,
+    out_dir: &Utf8Path,
+    filter: Option<&str>,
+    overrides: Option<&toml::Table>,
+) -> Result<()> {
+    let mut components = loader.load_components(interfaces, |_, mut root| {
+        if let Some(values) = overrides {
+            let table = root
+                .as_table_mut()
+                .ok_or_else(|| anyhow::anyhow!("Expected a TOML table"))?;
+            uniffi_bindgen::merge_toml(table, values.clone())?;
         }
-
-        Ok(())
+        Ok(match root.get("bindings").and_then(|b| b.get("cpp")) {
+            Some(value) => value.clone().try_into()?,
+            None => gen_cpp::Config::default(),
+        })
+    })?;
+    if let Some(name) = filter {
+        components.retain(|component| component.ci.crate_name() == name);
+        if components.is_empty() {
+            bail!("No UniFFI metadata for crate {name}");
+        }
     }
+    fs::create_dir_all(out_dir)?;
+    for Component { mut ci, config } in components {
+        ci.derive_ffi_funcs()?;
+        let Bindings {
+            scaffolding_header,
+            header,
+            source,
+        } = generate_cpp_bindings(&ci, &config)?;
+        let name = ci.namespace();
+        fs::write(
+            out_dir.join(format!("{name}_scaffolding.hpp")),
+            scaffolding_header,
+        )?;
+        fs::write(out_dir.join(format!("{name}.hpp")), header)?;
+        fs::write(out_dir.join(format!("{name}.cpp")), source)?;
+    }
+    Ok(())
 }
